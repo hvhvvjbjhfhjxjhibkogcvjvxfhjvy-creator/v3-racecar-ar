@@ -1,33 +1,352 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#192128">
-  <title>V3 赛车 · 360° 展台</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0d131a">
+  <title>V3 赛车 · 实时 3D 应力实验室 &amp; AR 展台</title>
+  <script src="./three.min.js"></script>
   <script type="module" src="./model-viewer.min.js"></script>
   <style>
-    *{box-sizing:border-box}html,body{height:100%;margin:0;color:#f1f0ec;background:#192128;font:16px -apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif}
-    main{height:100%;height:100dvh;display:flex;flex-direction:column}header{padding:max(18px,env(safe-area-inset-top)) 22px 12px;display:flex;align-items:center;gap:1rem;justify-content:space-between}
-    h1{font-size:20px;font-weight:650;letter-spacing:.045em;margin:0}nav{display:flex;border:1px solid #58616a;border-radius:5px;overflow:hidden}
-    button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:0;padding:8px 15px}button[aria-pressed=true],.ar{background:#e0c794;color:#232522}
-    button:focus-visible{outline:2px solid #b0d4e8;outline-offset:-3px}model-viewer{width:100%;flex:1;min-height:0;background:radial-gradient(ellipse at 50% 55%,#424a51,#192128 72%);--poster-color:transparent}
-    .ar{position:absolute;right:16px;bottom:16px;border-radius:5px;font-size:15px}footer{text-align:center;color:#d1d6da;font-size:14px;padding:12px 16px max(15px,env(safe-area-inset-bottom))}
+    :root{
+      --bg:#0d131a;--panel:rgba(15,22,30,.86);--panel-solid:#121b25;--border:rgba(150,185,215,.22);
+      --text:#eef3f8;--muted:#9bb0c4;--gold:#e6c678;--cyan:#47d1e6;--red:#ff5277;--green:#32d958;
+    }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{height:100%;width:100%;max-width:100vw;margin:0;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.35 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+    #app{height:100%;height:100dvh;width:100%;max-width:100vw;display:flex;flex-direction:column;position:relative;overflow:hidden}
+
+    /* Top Navigation */
+    header{
+      flex:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;
+      padding:max(8px,env(safe-area-inset-top)) 10px 8px;
+      background:rgba(11,16,23,.94);border-bottom:1px solid var(--border);backdrop-filter:blur(10px);
+    }
+    .brand{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto}
+    .brand-dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,#ff5277,#e6c678);box-shadow:0 0 10px #ff5277;flex:0 0 auto}
+    h1{margin:0;font-size:14px;font-weight:700;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mode-switch{display:flex;background:rgba(255,255,255,.06);border:1px solid var(--border);border-radius:8px;padding:2px;flex:0 0 auto}
+    .mode-btn{
+      border:0;background:transparent;color:var(--muted);font:600 12px/1 inherit;
+      padding:6px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;transition:.16s;
+    }
+    .mode-btn[aria-pressed="true"]{background:linear-gradient(135deg,#e6c678,#d4a954);color:#14181e;box-shadow:0 2px 8px rgba(230,198,120,.28)}
+
+    /* View Containers */
+    .view{position:relative;flex:1;min-height:0;display:none}
+    .view.active{display:flex;flex-direction:column}
+
+    /* ==================== MODE 1: LIVE 3D STRESS LAB ==================== */
+    #lab-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#1c2735 0%,#0f161f 58%,#090d13 100%)}
+    #lab-canvas{width:100%;height:100%;display:block;touch-action:none}
+
+    /* Floating Top Stack inside 3D stage (prevents ANY overlap on narrow phones!) */
+    .stage-hud-stack{
+      position:absolute;top:8px;left:8px;right:8px;z-index:10;
+      display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none;
+    }
+    .stage-top{
+      width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;pointer-events:none;
+    }
+    .posture-pills,.quick-tools{display:flex;gap:4px;pointer-events:auto;flex-wrap:wrap}
+    .pill{
+      border:1px solid var(--border);background:var(--panel);color:var(--text);
+      border-radius:7px;padding:5px 8px;font:600 11.5px/1 inherit;cursor:pointer;backdrop-filter:blur(8px);transition:.15s;
+    }
+    .pill:hover{border-color:rgba(230,198,120,.6)}
+    .pill[aria-pressed="true"]{background:rgba(71,209,230,.18);border-color:var(--cyan);color:#fff;box-shadow:0 0 12px rgba(71,209,230,.22)}
+    .pill.danger[aria-pressed="true"]{background:rgba(255,82,119,.24);border-color:var(--red);color:#fff;box-shadow:0 0 14px rgba(255,82,119,.32)}
+    .pill.gold[aria-pressed="true"]{background:rgba(230,198,120,.22);border-color:var(--gold);color:#fff}
+
+    /* Live Telemetry Badge (flows cleanly right under stage-top!) */
+    .live-hud{
+      pointer-events:none;
+      background:rgba(13,20,28,.78);border:1px solid var(--border);border-radius:8px;
+      padding:6px 9px;backdrop-filter:blur(8px);min-width:176px;max-width:calc(100% - 66px);
+    }
+    .hud-time{font:700 14px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;color:#fff;display:flex;align-items:center;gap:6px}
+    .hud-tag{font:700 10.5px/1 inherit;padding:2px 5px;border-radius:4px;background:rgba(255,82,119,.22);color:#ff84a2;border:1px solid rgba(255,82,119,.55);display:none}
+    .hud-tag.show{display:inline-block}
+    .hud-row{display:flex;gap:10px;margin-top:4px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+    .hud-row b{color:#f3f7fb;font-family:ui-monospace,Consolas,monospace}
+    .hud-forces{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,.08);font-size:10.5px;color:var(--muted)}
+    .hud-forces span{text-align:center;font-family:ui-monospace,Consolas,monospace}
+    .hud-forces em{display:block;font-style:normal;font-size:9.5px;color:#7f96ac}
+
+    /* Right Vertical V2.1 Colorbar */
+    .colorbar-box{
+      position:absolute;right:8px;top:54px;bottom:14px;z-index:9;pointer-events:none;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      background:rgba(13,20,28,.78);border:1px solid var(--border);border-radius:8px;padding:7px 6px;backdrop-filter:blur(6px);
+      max-height:330px;margin:auto 0;
+    }
+    .cb-title{font-size:9.5px;color:var(--muted);margin-bottom:4px;font-weight:600;text-align:center}
+    .cb-body{display:flex;align-items:stretch;gap:4px;flex:1;min-height:150px}
+    .cb-grad{
+      width:11px;border-radius:4px;border:1px solid rgba(255,255,255,.18);
+      background:linear-gradient(to top,
+        #262b33 0%,#1b3e8c 10%,#0095d9 20%,#00c8a0 31%,#32d958 42%,
+        #b8e61e 55%,#ffd014 68%,#ff6a00 80%,#f01424 91%,#ff5488 100%);
+    }
+    .cb-ticks{
+      display:flex;flex-direction:column;justify-content:space-between;
+      font:600 9.5px/1 ui-monospace,Consolas,monospace;color:#c9d7e4;text-align:left;padding:1px 0;
+    }
+    .cb-ticks .hi{color:#ff789c;font-weight:700}
+
+    /* Selected Beam Inspector Card */
+    #inspector{
+      position:absolute;left:10px;bottom:10px;z-index:12;width:min(320px,calc(100% - 76px));
+      background:rgba(14,22,31,.94);border:1px solid rgba(71,209,230,.5);border-radius:10px;
+      padding:9px 11px;backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.45);display:none;
+    }
+    #inspector.show{display:block}
+    .ins-head{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
+    .ins-eid{font:700 13px/1.2 ui-monospace,Consolas,monospace;color:var(--cyan)}
+    .ins-name{font-size:12.5px;font-weight:600;color:#fff;margin-top:2px}
+    .ins-spec{font-size:11px;color:var(--muted);margin-top:2px}
+    .ins-close{border:0;background:rgba(255,255,255,.08);color:#cdd9e5;width:24px;height:24px;border-radius:6px;cursor:pointer;font-size:15px;line-height:1}
+    .ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px}
+    .ins-metric{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:5px 7px}
+    .ins-metric label{display:block;font-size:10px;color:var(--muted)}
+    .ins-metric strong{font:700 13.5px/1.2 ui-monospace,Consolas,monospace;color:#fff}
+    .ins-actions{margin-top:7px;display:flex;gap:6px;align-items:center;justify-content:space-between}
+    .ins-jump{
+      border:1px solid rgba(230,198,120,.55);background:rgba(230,198,120,.14);color:var(--gold);
+      border-radius:6px;padding:4px 8px;font:600 11px/1.2 inherit;cursor:pointer;
+    }
+    .ins-tip{font-size:10.5px;color:#8fa6bc}
+
+    /* Loading Overlay */
+    #loading-mask{
+      position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+      background:rgba(11,16,23,.88);backdrop-filter:blur(6px);
+    }
+    #loading-mask.hide{display:none}
+    .spinner{width:30px;height:30px;border:3px solid rgba(71,209,230,.2);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* Bottom Control Deck */
+    .deck{
+      flex:0 0 auto;z-index:15;background:rgba(13,19,27,.96);border-top:1px solid var(--border);
+      padding:8px 12px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:7px;
+    }
+    .deck-row{display:flex;align-items:center;gap:8px}
+    .play-btn{
+      width:34px;height:32px;border-radius:7px;border:1px solid rgba(71,209,230,.5);
+      background:rgba(71,209,230,.16);color:#fff;font-size:14px;cursor:pointer;flex:0 0 auto;display:grid;place-items:center;
+    }
+    .speed-btn{
+      height:32px;padding:0 9px;border-radius:7px;border:1px solid var(--border);
+      background:rgba(255,255,255,.05);color:#dce7f2;font:600 11.5px/1 ui-monospace,Consolas,monospace;cursor:pointer;flex:0 0 auto;
+    }
+    .slider-wrap{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+    input[type="range"]{
+      width:100%;margin:0;accent-color:var(--cyan);cursor:pointer;height:20px;
+    }
+    .events-row{display:flex;gap:5px;overflow-x:auto;padding-bottom:1px;scrollbar-width:none}
+    .events-row::-webkit-scrollbar{display:none}
+    .ev-chip{
+      flex:0 0 auto;border:1px solid rgba(150,185,215,.22);background:rgba(255,255,255,.04);color:#c7d6e4;
+      border-radius:999px;padding:4px 9px;font-size:11px;cursor:pointer;white-space:nowrap;
+    }
+    .ev-chip:hover,.ev-chip.active{border-color:var(--gold);color:#fff;background:rgba(230,198,120,.18)}
+    .xray-row{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
+    .xray-label{flex:0 0 auto;white-space:nowrap}
+    .xray-val{flex:0 0 64px;text-align:right;font:700 11.5px/1 ui-monospace,Consolas,monospace;color:var(--gold)}
+    .hint-bar{font-size:10.5px;color:#7e95aa;text-align:center;margin-top:-2px}
+
+    /* ==================== MODE 2: TABLETOP AR SHOWROOM ==================== */
+    #ar-view{background:#151d24}
+    .ar-toolbar{
+      flex:0 0 auto;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;
+      padding:9px 10px;background:rgba(16,23,31,.92);border-bottom:1px solid var(--border);
+    }
+    .ar-btn{
+      border:1px solid var(--border);background:rgba(255,255,255,.04);color:#cfd9e2;
+      border-radius:7px;padding:7px 11px;font:600 12.5px/1 inherit;cursor:pointer;
+    }
+    .ar-btn[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#181b1e}
+    .ar-btn.hot[aria-pressed="true"]{background:linear-gradient(135deg,#ff5277,#ff7a33);border-color:#ff7a33;color:#fff}
+    model-viewer{width:100%;flex:1;min-height:0;background:radial-gradient(ellipse at 50% 55%,#394450,#141c24 72%);--poster-color:transparent}
+    .ar-cta{
+      position:absolute;right:14px;bottom:14px;border:0;border-radius:8px;padding:10px 15px;
+      background:linear-gradient(135deg,#e6c678,#d4a954);color:#171a1d;font:700 14px/1 inherit;
+      box-shadow:0 6px 18px rgba(0,0,0,.38);cursor:pointer;
+    }
+    .ar-footer{
+      flex:0 0 auto;padding:8px 12px max(10px,env(safe-area-inset-bottom));text-align:center;
+      background:rgba(13,19,27,.94);border-top:1px solid var(--border);font-size:12px;color:#c7d4e0;
+    }
+    .ar-legend{
+      display:none;align-items:center;justify-content:center;gap:8px;margin-bottom:5px;font-size:11px;color:#dbe5ee;
+    }
+    .ar-legend.show{display:flex}
+    .ar-legend-bar{
+      width:150px;height:8px;border-radius:4px;
+      background:linear-gradient(to right,#262b33,#1b3e8c 10%,#0095d9 20%,#00c8a0 31%,#32d958 42%,#b8e61e 55%,#ffd014 68%,#ff6a00 80%,#f01424 91%,#ff5488 100%);
+    }
+
+    @media (min-width:860px){
+      header{padding:10px 20px}
+      h1{font-size:17px}
+      .mode-btn{font-size:13.5px;padding:8px 14px}
+      .deck{padding:10px 20px 12px}
+    }
   </style>
 </head>
-<body><main>
-<header><h1>V3 赛车</h1><nav aria-label="模型版本"><button id="full" aria-pressed="true">完整赛用版</button><button id="bare" aria-pressed="false">裸车总布置</button></nav></header>
-<model-viewer id="car" src="./V3_Racecar_Full_AR.glb" alt="含斜挂备胎的 V3 裸露管架越野赛车" ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor" camera-controls touch-action="pan-y" camera-orbit="43deg 72deg 90%" shadow-intensity=".65" exposure="1.1" environment-image="neutral" loading="eager" reveal="auto">
-  <button slot="ar-button" class="ar">在空间中查看</button>
-</model-viewer>
-<footer id="note" aria-live="polite">正在加载模型…</footer>
-</main><script>
-const car=document.querySelector('#car'),note=document.querySelector('#note');
-const files={full:'./V3_Racecar_Full_AR.glb',bare:'./V3_Racecar_Bare_FEA_AR.glb'};
-const labels={full:'含斜挂备胎的 V3 裸露管架越野赛车',bare:'V3 有限元管架与主要质量总成'};
-function choose(k){for(const id of Object.keys(files)){document.getElementById(id).setAttribute('aria-pressed',String(id===k));} car.alt=labels[k];if(car.getAttribute('src')!==files[k]){note.textContent='正在加载模型…';car.setAttribute('src',files[k]);}}
-document.querySelector('#full').onclick=()=>choose('full');document.querySelector('#bare').onclick=()=>choose('bare');
-car.addEventListener('load',()=>{note.textContent='拖动旋转，双指缩放。';});
-car.addEventListener('error',()=>{note.textContent='模型加载失败，请检查网络及两个 GLB 文件的路径。';});
-if(new URLSearchParams(location.search).get('model')==='bare')choose('bare');
-</script></body></html>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>V3 赛车应力展台</h1>
+    </div>
+    <nav class="mode-switch" aria-label="功能模式">
+      <button id="tab-lab" class="mode-btn" aria-pressed="true">3D 实时应力</button>
+      <button id="tab-ar" class="mode-btn" aria-pressed="false">桌面 AR</button>
+    </nav>
+  </header>
 
+  <!-- ==================== MODE 1: LIVE 3D STRESS LAB ==================== -->
+  <section id="lab-view" class="view active" aria-label="实时 3D 应力回放实验室">
+    <div id="lab-stage">
+      <canvas id="lab-canvas"></canvas>
+
+      <div class="stage-hud-stack">
+        <div class="stage-top">
+          <div class="posture-pills" role="group" aria-label="落姿工况切换">
+            <button class="pill" data-posture="horiz" aria-pressed="false">水平 0°</button>
+            <button class="pill" data-posture="front1" aria-pressed="false">前倾 1°</button>
+            <button class="pill danger" data-posture="left1" aria-pressed="true">左倾 1° · 347MPa</button>
+          </div>
+          <div class="quick-tools">
+            <button id="btn-env" class="pill gold" aria-pressed="false">峰值包络</button>
+            <button id="btn-focus" class="pill" aria-pressed="false">聚焦最危构件</button>
+            <button id="btn-reset" class="pill" aria-pressed="false">复位视角</button>
+          </div>
+        </div>
+
+        <div class="live-hud" aria-live="polite">
+          <div class="hud-time">
+            <span id="hud-clock">t = 000.0 ms</span>
+            <span id="hud-alert" class="hud-tag">超345屈服</span>
+          </div>
+          <div class="hud-row">
+            <span>下臂 <b id="hud-arm">0.0</b> MPa</span>
+            <span>车架 <b id="hud-frame">0.0</b> MPa</span>
+          </div>
+          <div class="hud-forces">
+            <span><em>左前FL</em><b id="fz-0">0.0</b>kN</span>
+            <span><em>右前FR</em><b id="fz-1">0.0</b>kN</span>
+            <span><em>左后RL</em><b id="fz-2">0.0</b>kN</span>
+            <span><em>右后RR</em><b id="fz-3">0.0</b>kN</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="colorbar-box" aria-hidden="true">
+        <div class="cb-title">MPa</div>
+        <div class="cb-body">
+          <div class="cb-grad"></div>
+          <div class="cb-ticks">
+            <span class="hi">345+</span>
+            <span>260</span>
+            <span>150</span>
+            <span>75</span>
+            <span>35</span>
+            <span>15</span>
+            <span>10</span>
+            <span>5</span>
+            <span>2</span>
+            <span>0</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="inspector" role="dialog" aria-label="选中梁单元应力详情">
+        <div class="ins-head">
+          <div>
+            <div class="ins-eid" id="ins-eid">EID 20516</div>
+            <div class="ins-name" id="ins-name">右前(FR)下控制臂 · 减振支座三通管</div>
+            <div class="ins-spec" id="ins-spec">圆管 Ø25.4×2.50 mm · Q345B</div>
+          </div>
+          <button id="ins-close" class="ins-close" aria-label="关闭">×</button>
+        </div>
+        <div class="ins-grid">
+          <div class="ins-metric">
+            <label>当前应力 (I / J 端)</label>
+            <strong id="ins-cur">0.0 MPa</strong>
+          </div>
+          <div class="ins-metric">
+            <label>0–350 ms 峰值</label>
+            <strong id="ins-pk">346.7 MPa</strong>
+          </div>
+        </div>
+        <div class="ins-actions">
+          <button id="ins-jump" class="ins-jump">跳至该构件峰值时刻</button>
+          <span class="ins-tip">轻点任意管件可切换查询</span>
+        </div>
+      </div>
+
+      <div id="loading-mask">
+        <div class="spinner"></div>
+        <div id="loading-text" style="font-size:13px;color:#cde0f0">正在加载 1,103 根 ANSYS 梁单元应力场…</div>
+      </div>
+    </div>
+
+    <div class="deck">
+      <div class="deck-row">
+        <button id="btn-play" class="play-btn" aria-label="播放或暂停">⏸</button>
+        <div class="slider-wrap">
+          <input id="time-slider" type="range" min="0" max="140" step="0.25" value="0" aria-label="物理时间轴 0 至 350 毫秒">
+        </div>
+        <button id="btn-speed" class="speed-btn" aria-label="倍速切换">0.5×</button>
+      </div>
+      <div id="events-row" class="events-row" aria-label="关键物理瞬间跳转"></div>
+      <div class="xray-row">
+        <span class="xray-label">X 射线高应力透视</span>
+        <input id="xray-slider" type="range" min="0" max="260" step="5" value="0" aria-label="高应力透视阈值">
+        <span id="xray-val" class="xray-val">全部显示</span>
+      </div>
+      <div class="hint-bar">单指拖动旋转 · 双指缩放 · 轻点任意钢管查看真实 ANSYS 单元号与 MPa</div>
+    </div>
+  </section>
+
+  <!-- ==================== MODE 2: TABLETOP AR SHOWROOM ==================== -->
+  <section id="ar-view" class="view" aria-label="桌面实景 AR 展台">
+    <div class="ar-toolbar" role="group" aria-label="AR 模型版本">
+      <button id="ar-stress" class="ar-btn hot" aria-pressed="true">346MPa 应力包络 AR</button>
+      <button id="ar-full" class="ar-btn" aria-pressed="false">完整赛用版</button>
+      <button id="ar-bare" class="ar-btn" aria-pressed="false">裸车总布置</button>
+    </div>
+    <model-viewer
+      id="ar-car"
+      src=""
+      alt="V3 赛车左倾1度 0至350ms 峰值应力包络 AR 模型"
+      ar
+      ar-modes="webxr scene-viewer quick-look"
+      ar-placement="floor"
+      camera-controls
+      touch-action="pan-y"
+      camera-orbit="43deg 72deg 90%"
+      shadow-intensity="0.7"
+      exposure="0.90"
+      environment-image="neutral"
+      loading="lazy"
+      reveal="auto">
+      <button slot="ar-button" class="ar-cta">在空间中查看 (AR)</button>
+    </model-viewer>
+    <div class="ar-footer">
+      <div id="ar-legend" class="ar-legend show">
+        <span>0 MPa</span>
+        <span class="ar-legend-bar"></span>
+        <span style="color:#ff789c;font-weight:700">345+ MPa (Q345B 屈服)</span>
+      </div>
+      <div id="ar-note">拖动旋转、双指缩放；手机端点击右下角“在空间中查看”即可将 V3 应力模型投放到真实桌面。</div>
+    </div>
+  </section>
+</div>
+<script src="./lab_app.js"></script>
+</body>
+</html>
