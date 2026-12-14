@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#192128">
+  <title>V3 赛车 · 360° 展台</title>
+  <script type="module" src="./model-viewer.min.js"></script>
+  <style>
+    *{box-sizing:border-box}html,body{height:100%;margin:0;color:#f1f0ec;background:#192128;font:16px -apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif}
+    main{height:100%;height:100dvh;display:flex;flex-direction:column}header{padding:max(18px,env(safe-area-inset-top)) 22px 12px;display:flex;align-items:center;gap:1rem;justify-content:space-between}
+    h1{font-size:20px;font-weight:650;letter-spacing:.045em;margin:0}nav{display:flex;border:1px solid #58616a;border-radius:5px;overflow:hidden}
+    button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:0;padding:8px 15px}button[aria-pressed=true],.ar{background:#e0c794;color:#232522}
+    button:focus-visible{outline:2px solid #b0d4e8;outline-offset:-3px}model-viewer{width:100%;flex:1;min-height:0;background:radial-gradient(ellipse at 50% 55%,#424a51,#192128 72%);--poster-color:transparent}
+    .ar{position:absolute;right:16px;bottom:16px;border-radius:5px;font-size:15px}footer{text-align:center;color:#d1d6da;font-size:14px;padding:12px 16px max(15px,env(safe-area-inset-bottom))}
+  </style>
+</head>
+<body><main>
+<header><h1>V3 赛车</h1><nav aria-label="模型版本"><button id="full" aria-pressed="true">完整赛用版</button><button id="bare" aria-pressed="false">裸车总布置</button></nav></header>
+<model-viewer id="car" src="./V3_Racecar_Full_AR.glb" alt="含斜挂备胎的 V3 裸露管架越野赛车" ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor" camera-controls touch-action="pan-y" camera-orbit="43deg 72deg 90%" shadow-intensity=".65" exposure="1.1" environment-image="neutral" loading="eager" reveal="auto">
+  <button slot="ar-button" class="ar">在空间中查看</button>
+</model-viewer>
+<footer id="note" aria-live="polite">正在加载模型…</footer>
+</main><script>
+const car=document.querySelector('#car'),note=document.querySelector('#note');
+const files={full:'./V3_Racecar_Full_AR.glb',bare:'./V3_Racecar_Bare_FEA_AR.glb'};
+const labels={full:'含斜挂备胎的 V3 裸露管架越野赛车',bare:'V3 有限元管架与主要质量总成'};
+function choose(k){for(const id of Object.keys(files)){document.getElementById(id).setAttribute('aria-pressed',String(id===k));} car.alt=labels[k];if(car.getAttribute('src')!==files[k]){note.textContent='正在加载模型…';car.setAttribute('src',files[k]);}}
+document.querySelector('#full').onclick=()=>choose('full');document.querySelector('#bare').onclick=()=>choose('bare');
+car.addEventListener('load',()=>{note.textContent='拖动旋转，双指缩放。';});
+car.addEventListener('error',()=>{note.textContent='模型加载失败，请检查网络及两个 GLB 文件的路径。';});
+if(new URLSearchParams(location.search).get('model')==='bare')choose('bare');
+</script></body></html>
+
